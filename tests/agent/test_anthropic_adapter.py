@@ -118,6 +118,28 @@ class TestBuildAnthropicClient:
             assert "api_key" not in kwargs
 
 
+    def test_qweapi_anthropic_endpoint_uses_bearer_auth(self):
+        """QWEAPI's Anthropic-compatible routes require Authorization: Bearer."""
+        with patch("agent.anthropic_adapter._anthropic_sdk") as mock_sdk:
+            build_anthropic_client(
+                "qweapi-secret-123",
+                base_url="https://api.qweapi.com/anthropic",
+            )
+            kwargs = mock_sdk.Anthropic.call_args[1]
+            assert kwargs["auth_token"] == "qweapi-secret-123"
+            assert "api_key" not in kwargs
+
+    def test_qweapi_text_in_path_does_not_trigger_bearer_auth(self):
+        """Match QWEAPI by hostname, not attacker-controlled path text."""
+        with patch("agent.anthropic_adapter._anthropic_sdk") as mock_sdk:
+            build_anthropic_client(
+                "regular-secret-123",
+                base_url="https://example.com/qweapi.com/anthropic",
+            )
+            kwargs = mock_sdk.Anthropic.call_args[1]
+            assert kwargs["api_key"] == "regular-secret-123"
+            assert "auth_token" not in kwargs
+
     def test_disables_sdk_retries_for_api_key(self):
         """#26293: the SDK's default max_retries=2 ignores Retry-After and
         double-retries inside hermes's outer loop. We delegate retry entirely
